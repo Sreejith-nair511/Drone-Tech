@@ -70,6 +70,55 @@ Server ready -> http://0.0.0.0:8080
 
 ---
 
+## Docker Deployment
+
+### Using Docker Compose
+
+```bash
+docker-compose up -d
+```
+
+Access at `http://localhost:8080`
+
+### Using Docker
+
+```bash
+docker build -t homingsim .
+docker run -d -p 8080:8080 --name homingsim homingsim
+```
+
+---
+
+## Kubernetes Deployment
+
+### Using kubectl
+
+```bash
+# Build and load image
+docker build -t homingsim:latest .
+
+# Apply manifests
+kubectl apply -f k8s/
+
+# Get service URL
+kubectl get svc homingsim
+```
+
+### Using Helm
+
+```bash
+# Install chart
+helm install homingsim ./helm/homingsim
+
+# Upgrade
+helm upgrade homingsim ./helm/homingsim
+
+# Uninstall
+helm uninstall homingsim
+```
+
+---
+
 ## Deploying to Render (Free)
 
 Render gives you a public HTTPS URL at no cost.
