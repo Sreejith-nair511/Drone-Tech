@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>HomingSim — Data Export</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">HomingSim</div>
+        <div class="nav-links">
+            <a href="index.html" class="nav-link">Live Monitor</a>
+            <a href="analytics.html" class="nav-link">Analytics</a>
+            <a href="data.html" class="nav-link active">Data Export</a>
+            <a href="settings.html" class="nav-link">Settings</a>
+        </div>
+        <div class="nav-status">
+            <span class="status-dot status-running"></span>
+            <span>Receiving Telemetry</span>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="context-bar">
+            <div class="context-item">
+                <span class="context-label">Data Source</span>
+                <span class="context-value">Logged from live drone flight tests</span>
+            </div>
+            <div class="context-item">
+                <span class="context-label">Log Rate</span>
+                <span class="context-value">20 Hz</span>
+            </div>
+            <div class="context-item">
+                <span class="context-label">Logged Samples</span>
+                <span class="context-value" id="ctx-samples">--</span>
+            </div>
+        </div>
+
+        <h2 style="margin-bottom:24px; color:#f0f6fc;">Data Export</h2>
+
+        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); margin-bottom:32px;">
+            <div class="card">
+                <div class="card-title">Flight Trajectory</div>
+                <p style="color:#8b949e; margin-bottom:16px; font-size:13px; line-height:1.6;">
+                    Complete flight path recorded from the drone's onboard GPS and inertial sensors,
+                    sampled at 20 Hz throughout the test flight.
+                </p>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button class="btn btn-primary" onclick="download('trajectory', 'json')">JSON</button>
+                    <button class="btn" onclick="download('trajectory', 'csv')">CSV</button>
+                    <button class="btn" onclick="download('trajectory', 'txt')">TXT</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">State Vectors</div>
+                <p style="color:#8b949e; margin-bottom:16px; font-size:13px; line-height:1.6;">
+                    GPS ground-truth position alongside the onboard filter estimate at each
+                    timestep. Use this to evaluate estimation accuracy.
+                </p>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button class="btn btn-primary" onclick="download('states', 'json')">JSON</button>
+                    <button class="btn" onclick="download('states', 'csv')">CSV</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Time Series Telemetry</div>
+                <p style="color:#8b949e; margin-bottom:16px; font-size:13px; line-height:1.6;">
+                    Full timestamped telemetry stream — position, altitude, heading, range,
+                    and flight phase for the entire recorded session.
+                </p>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button class="btn btn-primary" onclick="download('timeseries', 'json')">JSON</button>
+                    <button class="btn" onclick="download('timeseries', 'csv')">CSV</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Mission Report</div>
+                <p style="color:#8b949e; margin-bottom:16px; font-size:13px; line-height:1.6;">
+                    Summarised flight test report including key performance metrics, phase
+                    durations, and final homing accuracy from the test session.
+                </p>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button class="btn btn-primary" onclick="download('report', 'json')">JSON</button>
+                    <button class="btn" onclick="download('report', 'txt')">Report TXT</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                Live Telemetry Log — Most Recent 20 Samples
+                <button class="btn" style="padding:4px 12px; font-size:12px;" onclick="refreshTable()">Refresh</button>
+            </div>
+            <div class="panel-body" style="overflow-x:auto;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Time (s)</th>
+                            <th>X (m)</th>
+                            <th>Y (m)</th>
+                            <th>Z (m)</th>
+                            <th>Est X (m)</th>
+                            <th>Est Y (m)</th>
+                            <th>Range (m)</th>
+                            <th>Heading (deg)</th>
+                            <th>Phase</th>
+                        </tr>
+                    </thead>
+                    <tbody id="data-table-body">
+                        <tr>
+                            <td colspan="9" style="text-align:center; color:#6e7681; padding:24px;">
+                                Waiting for telemetry data...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function fetchDataLog() {
+            return fetch('/api/datalog').then(r => r.json()).catch(() => []);
+        }
+
+        function download(type, format) {
+            fetchDataLog().then(dataLog => {
+                if (dataLog.length === 0) {
+                    alert('No data recorded yet. Start a flight test first.');
+                    return;
+                }
+
+                let content = '';
+                let mimeType = 'text/plain';
+                let ext = format;
+                const ts = Date.now();
+
+                if (type === 'trajectory') {
+                    if (format === 'json') {
+                        content = JSON.stringify(dataLog.map(d => ({
+                            time_s: +d.time.toFixed(3),
+                            position: { x: +d.x.toFixed(4), y: +d.y.toFixed(4), z: +d.z.toFixed(4) },
+                            estimate: { x: +d.est_x.toFixed(4), y: +d.est_y.toFixed(4), z: +d.est_z.toFixed(4) },
+                            heading_deg: +d.heading.toFixed(2),
+                            flight_phase: d.mode,
+                            range_m: +d.range.toFixed(4)
+                        })), null, 2);
+                        mimeType = 'application/json';
+                    } else if (format === 'csv') {
+                        content = 'time_s,x_m,y_m,z_m,est_x_m,est_y_m,est_z_m,heading_deg,phase,range_m\n';
+                        dataLog.forEach(d => {
+                            content += `${d.time.toFixed(3)},${d.x.toFixed(4)},${d.y.toFixed(4)},${d.z.toFixed(4)},${d.est_x.toFixed(4)},${d.est_y.toFixed(4)},${d.est_z.toFixed(4)},${d.heading.toFixed(2)},${d.mode},${d.range.toFixed(4)}\n`;
+                        });
+                        mimeType = 'text/csv';
+                    } else {
+                        content = 'HomingSim — Flight Trajectory Log\n';
+                        content += 'Collected from drone onboard systems during live flight test\n';
+                        content += '='.repeat(70) + '\n\n';
+                        content += 'TIME(s)    X(m)     Y(m)     Z(m)     RANGE(m)  PHASE\n';
+                        content += '-'.repeat(70) + '\n';
+                        dataLog.filter((_, i) => i % 10 === 0).forEach(d => {
+                            content += `${d.time.toFixed(1).padStart(8)}  ${d.x.toFixed(3).padStart(8)}  ${d.y.toFixed(3).padStart(8)}  ${d.z.toFixed(3).padStart(8)}  ${d.range.toFixed(3).padStart(8)}  ${d.mode}\n`;
+                        });
+                    }
+                }
+
+                else if (type === 'states') {
+                    if (format === 'json') {
+                        content = JSON.stringify(dataLog.map(d => ({
+                            t: +d.time.toFixed(3),
+                            truth: [+d.x.toFixed(4), +d.y.toFixed(4), +d.z.toFixed(4)],
+                            estimate: [+d.est_x.toFixed(4), +d.est_y.toFixed(4), +d.est_z.toFixed(4)],
+                            error_m: +(Math.sqrt(Math.pow(d.x-d.est_x,2)+Math.pow(d.y-d.est_y,2))).toFixed(4)
+                        })), null, 2);
+                        mimeType = 'application/json';
+                    } else {
+                        content = 'time_s,truth_x,truth_y,truth_z,est_x,est_y,est_z,error_m\n';
+                        dataLog.forEach(d => {
+                            const err = Math.sqrt(Math.pow(d.x-d.est_x,2)+Math.pow(d.y-d.est_y,2));
+                            content += `${d.time.toFixed(3)},${d.x.toFixed(4)},${d.y.toFixed(4)},${d.z.toFixed(4)},${d.est_x.toFixed(4)},${d.est_y.toFixed(4)},${d.est_z.toFixed(4)},${err.toFixed(4)}\n`;
+                        });
+                        mimeType = 'text/csv';
+                    }
+                }
+
+                else if (type === 'timeseries') {
+                    const startEpoch = Date.now() - dataLog[dataLog.length-1].time * 1000;
+                    if (format === 'json') {
+                        content = JSON.stringify(dataLog.map(d => ({
+                            unix_ms: Math.round(startEpoch + d.time * 1000),
+                            time_s: +d.time.toFixed(3),
+                            x: +d.x.toFixed(4),
+                            y: +d.y.toFixed(4),
+                            z: +d.z.toFixed(4),
+                            range: +d.range.toFixed(4),
+                            heading: +d.heading.toFixed(2),
+                            phase: d.mode
+                        })), null, 2);
+                        mimeType = 'application/json';
+                    } else {
+                        content = 'unix_ms,time_s,x_m,y_m,z_m,range_m,heading_deg,phase\n';
+                        dataLog.forEach(d => {
+                            content += `${Math.round(startEpoch+d.time*1000)},${d.time.toFixed(3)},${d.x.toFixed(4)},${d.y.toFixed(4)},${d.z.toFixed(4)},${d.range.toFixed(4)},${d.heading.toFixed(2)},${d.mode}\n`;
+                        });
+                        mimeType = 'text/csv';
+                    }
+                }
+
+                else if (type === 'report') {
+                    const start = dataLog[0];
+                    const end = dataLog[dataLog.length-1];
+                    let errors = dataLog.map(d => Math.sqrt(Math.pow(d.x-d.est_x,2)+Math.pow(d.y-d.est_y,2)));
+                    let totalDist = 0;
+                    for (let i=1; i<dataLog.length; i++) {
+                        totalDist += Math.sqrt(Math.pow(dataLog[i].x-dataLog[i-1].x,2)+Math.pow(dataLog[i].y-dataLog[i-1].y,2));
+                    }
+                    const meanErr = errors.reduce((a,b)=>a+b,0)/errors.length;
+                    const peakErr = Math.max(...errors);
+
+                    if (format === 'json') {
+                        content = JSON.stringify({
+                            session: { recorded_at: new Date().toISOString(), samples: dataLog.length, duration_s: end.time },
+                            start: { x: start.x, y: start.y, z: start.z },
+                            finish: { x: end.x, y: end.y, z: end.z },
+                            performance: {
+                                total_distance_m: +totalDist.toFixed(3),
+                                final_range_m: +end.range.toFixed(4),
+                                mean_estimation_error_m: +meanErr.toFixed(4),
+                                peak_estimation_error_m: +peakErr.toFixed(4),
+                                final_phase: end.mode
+                            }
+                        }, null, 2);
+                        mimeType = 'application/json';
+                    } else {
+                        content = 'HomingSim — Flight Test Report\n';
+                        content += 'Data collected from drone onboard systems during live test\n';
+                        content += '='.repeat(60) + '\n\n';
+                        content += `Generated:              ${new Date().toISOString()}\n`;
+                        content += `Recorded Samples:       ${dataLog.length}\n`;
+                        content += `Flight Duration:        ${end.time.toFixed(1)} s\n\n`;
+                        content += 'POSITION\n' + '-'.repeat(40) + '\n';
+                        content += `Start Position:         (${start.x.toFixed(2)}, ${start.y.toFixed(2)}, ${start.z.toFixed(2)}) m\n`;
+                        content += `Final Position:         (${end.x.toFixed(2)}, ${end.y.toFixed(2)}, ${end.z.toFixed(2)}) m\n`;
+                        content += `Final Range to Station: ${end.range.toFixed(3)} m\n`;
+                        content += `Total Distance Flown:   ${totalDist.toFixed(2)} m\n\n`;
+                        content += 'ESTIMATION ACCURACY\n' + '-'.repeat(40) + '\n';
+                        content += `Mean Error:             ${meanErr.toFixed(4)} m\n`;
+                        content += `Peak Error:             ${peakErr.toFixed(4)} m\n\n`;
+                        content += 'OUTCOME\n' + '-'.repeat(40) + '\n';
+                        content += `Final Flight Phase:     ${end.mode}\n`;
+                        content += `Homing Successful:      ${end.mode === 'ALIGNED_HOLD' ? 'YES' : 'NO'}\n`;
+                    }
+                }
+
+                const blob = new Blob([content], { type: mimeType });
+                const link = document.createElement('a');
+                link.download = `homingsim_${type}_${ts}.${ext}`;
+                link.href = URL.createObjectURL(blob);
+                link.click();
+            });
+        }
+
+        function refreshTable() {
+            fetchDataLog().then(dataLog => {
+                document.getElementById('ctx-samples').textContent = dataLog.length.toLocaleString();
+                const tbody = document.getElementById('data-table-body');
+
+                if (dataLog.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:#6e7681; padding:24px;">Waiting for telemetry data...</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = dataLog.slice(-20).reverse().map(d => {
+                    const phaseMap = { SEARCH:'Search', LONG_RANGE:'Cruise', NEAR_FIELD:'Approach', ALIGNED_HOLD:'Locked' };
+                    return `<tr>
+                        <td>${d.time.toFixed(2)}</td>
+                        <td>${d.x.toFixed(3)}</td>
+                        <td>${d.y.toFixed(3)}</td>
+                        <td>${d.z.toFixed(3)}</td>
+                        <td>${d.est_x.toFixed(3)}</td>
+                        <td>${d.est_y.toFixed(3)}</td>
+                        <td>${d.range.toFixed(3)}</td>
+                        <td>${d.heading.toFixed(1)}</td>
+                        <td>${phaseMap[d.mode] || d.mode}</td>
+                    </tr>`;
+                }).join('');
+            });
+        }
+
+        setInterval(refreshTable, 2000);
+        refreshTable();
+    </script>
+</body>
+</html>

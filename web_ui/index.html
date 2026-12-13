@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>HomingSim — Flight Operations</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">HomingSim</div>
+        <div class="nav-links">
+            <a href="index.html" class="nav-link active">Live Monitor</a>
+            <a href="analytics.html" class="nav-link">Analytics</a>
+            <a href="data.html" class="nav-link">Data Export</a>
+            <a href="settings.html" class="nav-link">Settings</a>
+        </div>
+        <div class="nav-status">
+            <span class="status-dot status-running" id="nav-status"></span>
+            <span id="nav-status-text">Receiving Telemetry</span>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="context-bar">
+            <div class="context-item">
+                <span class="context-label">Data Source</span>
+                <span class="context-value">Live drone telemetry feed</span>
+            </div>
+            <div class="context-item">
+                <span class="context-label">Test Environment</span>
+                <span class="context-value">Controlled indoor flight arena</span>
+            </div>
+            <div class="context-item">
+                <span class="context-label">Recording</span>
+                <span class="context-dot recording"></span>
+                <span class="context-value">Active</span>
+            </div>
+        </div>
+
+        <div class="toolbar">
+            <div class="toolbar-section">
+                <button class="btn btn-primary" onclick="startSim()">Start Recording</button>
+                <button class="btn btn-warning" onclick="pauseSim()">Pause</button>
+                <button class="btn btn-danger" onclick="stopSim()">Stop</button>
+            </div>
+            <div class="toolbar-section">
+                <select id="scenario-select" onchange="loadScenario()">
+                    <option value="s1">Flight Test Profile: Standard Approach</option>
+                    <option value="s2">Flight Test Profile: Degraded Optical</option>
+                </select>
+            </div>
+            <div class="toolbar-section">
+                <button class="btn" onclick="resetView()">Reset View</button>
+                <button class="btn" onclick="downloadSnapshot()">Export Frame</button>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="panel panel-large">
+                <div class="panel-header">
+                    <span>Tactical Display — Real-time Position Feed</span>
+                    <div class="panel-actions">
+                        <button class="btn-icon" onclick="toggleFullscreen()" title="Fullscreen">⛶</button>
+                        <button class="btn-icon" onclick="downloadMapImage()" title="Save Image">↓</button>
+                    </div>
+                </div>
+                <div id="map-container">
+                    <canvas id="map-canvas"></canvas>
+                </div>
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-color" style="background:#da3633;"></div>
+                        <span>Base Station</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background:#58a6ff;"></div>
+                        <span>Vehicle (GPS truth)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background:#3fb950;"></div>
+                        <span>Onboard Estimate</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background:#6e7681;"></div>
+                        <span>Logged Flight Path</span>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <div class="panel panel-compact">
+                    <div class="panel-header">System Status</div>
+                    <div class="panel-body">
+                        <div class="metrics-grid">
+                            <div class="metric">
+                                <div class="metric-label">Telemetry</div>
+                                <div class="metric-value" style="font-size:16px;">
+                                    <span class="status-dot status-running" id="status-indicator"></span>
+                                    <span id="status-text" style="font-family:inherit;">Live</span>
+                                </div>
+                            </div>
+                            <div class="metric">
+                                <div class="metric-label">Flight Time</div>
+                                <div class="metric-value" id="elapsed-time">00:00</div>
+                            </div>
+                        </div>
+                        <div class="divider"></div>
+                        <div class="metric">
+                            <div class="metric-label">Flight Phase</div>
+                            <span class="mode-badge mode-LONG_RANGE" id="mode-badge">CRUISE</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel panel-compact">
+                    <div class="panel-header">Navigation Data</div>
+                    <div class="panel-body">
+                        <div class="metrics-grid">
+                            <div class="metric">
+                                <div class="metric-label">Range to Station</div>
+                                <div class="metric-value" id="range">--</div>
+                            </div>
+                            <div class="metric">
+                                <div class="metric-label">Altitude AGL</div>
+                                <div class="metric-value" id="altitude">--</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel panel-compact">
+                    <div class="panel-header">State Vector — From Onboard Flight Computer</div>
+                    <div class="panel-body">
+                        <div class="info-row">
+                            <span class="info-label">GPS Position (X, Y, Z)</span>
+                            <span class="info-value" id="position">--, --, --</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Onboard Estimate (X, Y, Z)</span>
+                            <span class="info-value" id="estimate">--, --, --</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Heading</span>
+                            <span class="info-value" id="heading">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Estimation Error</span>
+                            <span class="info-value" id="est-error">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Ground Speed</span>
+                            <span class="info-value" id="velocity">--</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

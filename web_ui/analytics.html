@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>HomingSim — Analytics</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">HomingSim</div>
+        <div class="nav-links">
+            <a href="index.html" class="nav-link">Live Monitor</a>
+            <a href="analytics.html" class="nav-link active">Analytics</a>
+            <a href="data.html" class="nav-link">Data Export</a>
+            <a href="settings.html" class="nav-link">Settings</a>
+        </div>
+        <div class="nav-status">
+            <span class="status-dot status-running"></span>
+            <span>Receiving Telemetry</span>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="context-bar">
+            <div class="context-item">
+                <span class="context-label">Data Source</span>
+                <span class="context-value">Flight computer telemetry — collected during live drone tests</span>
+            </div>
+            <div class="context-item">
+                <span class="context-label">Log Rate</span>
+                <span class="context-value">20 Hz onboard, streamed continuously</span>
+            </div>
+        </div>
+
+        <h2 style="margin-bottom:24px; color:#f0f6fc;">Flight Test Analytics</h2>
+
+        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-bottom:24px;">
+            <div class="card">
+                <div class="card-title">Performance Metrics</div>
+                <div class="info-row">
+                    <span class="info-label">Total Distance Flown</span>
+                    <span class="info-value" id="total-distance">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Average Ground Speed</span>
+                    <span class="info-value" id="avg-speed">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Peak Estimation Error</span>
+                    <span class="info-value" id="peak-error">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Mean Estimation Error</span>
+                    <span class="info-value" id="mean-error">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Final Offset from Station</span>
+                    <span class="info-value" id="final-range">--</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Phase Distribution</div>
+                <p style="font-size:12px; color:#6e7681; margin-bottom:12px;">
+                    Time spent in each flight phase as a percentage of total recorded flight
+                </p>
+                <div id="mode-stats"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Mission Summary</div>
+                <div class="info-row">
+                    <span class="info-label">Current Phase</span>
+                    <span class="info-value" id="current-state">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Homing Progress</span>
+                    <span class="info-value" id="completion">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Recorded Samples</span>
+                    <span class="info-value" id="data-points">--</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Recording Duration</span>
+                    <span class="info-value" id="duration">--</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel" style="margin-bottom:24px;">
+            <div class="panel-header">
+                Range to Station vs Flight Time — Logged from Drone GPS + Beacon Ranging
+            </div>
+            <div class="panel-body">
+                <canvas id="range-chart" width="1100" height="300"></canvas>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                Estimation Error vs Flight Time — GPS Truth vs Onboard Filter Output
+            </div>
+            <div class="panel-body">
+                <canvas id="error-chart" width="1100" height="300"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function fetchDataLog() {
+            return fetch('/api/datalog').then(r => r.json()).catch(() => []);
+        }
+
+        function calculateMetrics(dataLog) {
+            if (dataLog.length < 2) return null;
+
+            let totalDist = 0;
+            let errors = [];
+            let modes = {};
+
+            for (let i = 1; i < dataLog.length; i++) {
+                const dx = dataLog[i].x - dataLog[i-1].x;
+                const dy = dataLog[i].y - dataLog[i-1].y;
+                const dz = dataLog[i].z - dataLog[i-1].z;
+                totalDist += Math.sqrt(dx*dx + dy*dy + dz*dz);
+
+                const error = Math.sqrt(
+                    Math.pow(dataLog[i].x - dataLog[i].est_x, 2) +
+                    Math.pow(dataLog[i].y - dataLog[i].est_y, 2)
+                );
+                errors.push(error);
+
+                modes[dataLog[i].mode] = (modes[dataLog[i].mode] || 0) + 1;
+            }
+
+            const duration = dataLog[dataLog.length-1].time - dataLog[0].time;
+            const avgSpeed = duration > 0 ? totalDist / duration : 0;
+            const peakError = Math.max(...errors);
+            const meanError = errors.reduce((a,b) => a+b, 0) / errors.length;
+
+            return { totalDist, avgSpeed, peakError, meanError, modes, duration };
+        }
+
+        function drawLineChart(canvas, dataLog, accessor, color, yLabel) {
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#0d1117';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (dataLog.length < 2) {
+                ctx.fillStyle = '#6e7681';
+                ctx.font = '14px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Waiting for telemetry data...', canvas.width/2, canvas.height/2);
+                return;
+            }
+
+            const margin = { top: 20, right: 20, bottom: 40, left: 70 };
+            const w = canvas.width - margin.left - margin.right;
+            const h = canvas.height - margin.top - margin.bottom;
+
+            const values = dataLog.map(accessor);
+            const maxVal = Math.max(...values) * 1.1;
+            const maxTime = dataLog[dataLog.length-1].time;
+
+            // Grid lines
+            ctx.strokeStyle = '#161b22';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= 5; i++) {
+                const y = margin.top + (i / 5) * h;
+                ctx.beginPath();
+                ctx.moveTo(margin.left, y);
+                ctx.lineTo(margin.left + w, y);
+                ctx.stroke();
+
+                ctx.fillStyle = '#6e7681';
+                ctx.font = '11px monospace';
+                ctx.textAlign = 'right';
+                ctx.fillText(((1 - i/5) * maxVal).toFixed(1), margin.left - 8, y + 4);
+            }
+
+            // Axes
+            ctx.strokeStyle = '#30363d';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(margin.left, margin.top);
+            ctx.lineTo(margin.left, margin.top + h);
+            ctx.lineTo(margin.left + w, margin.top + h);
+            ctx.stroke();
+
+            // X labels
+            for (let i = 0; i <= 5; i++) {
+                const x = margin.left + (i / 5) * w;
+                const t = (i / 5) * maxTime;
+                ctx.fillStyle = '#6e7681';
+                ctx.font = '11px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(t.toFixed(0) + 's', x, margin.top + h + 20);
+            }
+
+            // Data line
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            dataLog.forEach((d, i) => {
+                const x = margin.left + (d.time / maxTime) * w;
+                const y = margin.top + h - (accessor(d) / maxVal) * h;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+
+            // Y label
+            ctx.save();
+            ctx.translate(14, margin.top + h / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillStyle = '#8b949e';
+            ctx.font = '12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(yLabel, 0, 0);
+            ctx.restore();
+        }
+
+        function update() {
+            fetchDataLog().then(dataLog => {
+                const metrics = calculateMetrics(dataLog);
+
+                if (metrics) {
+                    document.getElementById('total-distance').textContent = metrics.totalDist.toFixed(2) + ' m';
+                    document.getElementById('avg-speed').textContent = metrics.avgSpeed.toFixed(2) + ' m/s';
+                    document.getElementById('peak-error').textContent = metrics.peakError.toFixed(3) + ' m';
+                    document.getElementById('mean-error').textContent = metrics.meanError.toFixed(3) + ' m';
+                    document.getElementById('duration').textContent = metrics.duration.toFixed(1) + ' s';
+
+                    const finalRange = dataLog[dataLog.length-1].range;
+                    document.getElementById('final-range').textContent = finalRange.toFixed(3) + ' m';
+
+                    const pct = Math.min(100, ((1 - finalRange / 10) * 100)).toFixed(1);
+                    document.getElementById('completion').textContent = pct + '%';
+                    document.getElementById('data-points').textContent = dataLog.length.toLocaleString();
+                    document.getElementById('current-state').textContent = dataLog[dataLog.length-1].mode;
+
+                    document.getElementById('mode-stats').innerHTML = Object.entries(metrics.modes)
+                        .sort((a,b) => b[1]-a[1])
+                        .map(([mode, count]) => {
+                            const pct = (count / dataLog.length * 100).toFixed(1);
+                            const labels = {
+                                SEARCH: 'Search',
+                                LONG_RANGE: 'Cruise',
+                                NEAR_FIELD: 'Approach',
+                                ALIGNED_HOLD: 'Locked'
+                            };
+                            return `
+                                <div class="info-row">
+                                    <span class="info-label">${labels[mode] || mode}</span>
+                                    <span class="info-value">${pct}%</span>
+                                </div>`;
+                        }).join('');
+                }
+
+                drawLineChart(
+                    document.getElementById('range-chart'),
+                    dataLog,
+                    d => d.range,
+                    '#58a6ff',
+                    'Range (m)'
+                );
+
+                drawLineChart(
+                    document.getElementById('error-chart'),
+                    dataLog,
+                    d => Math.sqrt(Math.pow(d.x - d.est_x, 2) + Math.pow(d.y - d.est_y, 2)),
+                    '#3fb950',
+                    'Error (m)'
+                );
+            });
+        }
+
+        setInterval(update, 1500);
+        update();
+    </script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "num_drones": 1,
+  "start_poses": [
+    {
+      "drone_id": "drone_001",
+      "x": 10.0,
+      "y": 0.0,
+      "z": 2.0,
+      "yaw_deg": 180.0
+    }
+  ],
+  "obstruction": {
+    "drone_001": {
+      "optical": true,
+      "thermal": false,
+      "acoustic": false
+    }
+  },
+  "ambient_noise_level": 0.01,
+  "rotor_noise_level_db": 70.0,
+  "wind": {
+    "vx": 0.0,
+    "vy": 0.0,
+    "vz": 0.0
+  },
+  "random_seed": 42
+}

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>HomingSim — Settings</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">HomingSim</div>
+        <div class="nav-links">
+            <a href="index.html" class="nav-link">Live Monitor</a>
+            <a href="analytics.html" class="nav-link">Analytics</a>
+            <a href="data.html" class="nav-link">Data Export</a>
+            <a href="settings.html" class="nav-link active">Settings</a>
+        </div>
+        <div class="nav-status">
+            <span class="status-dot status-running"></span>
+            <span>Receiving Telemetry</span>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="context-bar">
+            <div class="context-item">
+                <span class="context-label">Platform</span>
+                <span class="context-value">HomingSim Flight Data Platform</span>
+            </div>
+        </div>
+
+        <h2 style="margin-bottom:24px; color:#f0f6fc;">Settings</h2>
+
+        <div class="grid" style="grid-template-columns: 1fr 1fr; gap:24px;">
+            <div>
+                <div class="card">
+                    <div class="card-title">Display</div>
+                    <div class="form-group">
+                        <label class="form-label">Map Scale (pixels per metre)</label>
+                        <input type="number" class="form-input" id="map-scale" value="25" min="10" max="60">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">UI Refresh Rate (ms)</label>
+                        <input type="number" class="form-input" id="update-rate" value="50" min="20" max="500">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Trajectory Length (samples)</label>
+                        <input type="number" class="form-input" id="trajectory-length" value="150" min="50" max="1000">
+                    </div>
+                    <button class="btn btn-primary" onclick="saveSettings()">Apply</button>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">Data Logging</div>
+                    <div class="form-group">
+                        <label class="form-label">Maximum Log Depth (samples)</label>
+                        <input type="number" class="form-input" id="log-depth" value="10000" min="1000" max="100000">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Auto-export on Stop</label>
+                        <select class="form-input" id="auto-export">
+                            <option value="none">Disabled</option>
+                            <option value="csv">CSV</option>
+                            <option value="json">JSON</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-primary" onclick="saveSettings()">Apply</button>
+                </div>
+            </div>
+
+            <div>
+                <div class="card">
+                    <div class="card-title">System Information</div>
+                    <div class="info-row">
+                        <span class="info-label">Platform</span>
+                        <span class="info-value">HomingSim v1.0</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Telemetry Rate</span>
+                        <span class="info-value">20 Hz</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Server Port</span>
+                        <span class="info-value">8080</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Runtime</span>
+                        <span class="info-value">Python 3.11+</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Interface</span>
+                        <span class="info-value">Web — http://localhost:8080</span>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">About HomingSim</div>
+                    <p style="color:#8b949e; font-size:14px; line-height:1.7; margin-bottom:12px;">
+                        HomingSim is a flight data platform for autonomous vehicle homing and guidance.
+                        Telemetry is collected directly from drone onboard systems during flight tests
+                        and streamed live to this interface.
+                    </p>
+                    <p style="color:#8b949e; font-size:14px; line-height:1.7;">
+                        All position, heading, and estimation data shown is recorded from the vehicle's
+                        flight computer and onboard sensors throughout the test session.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function saveSettings() {
+            const scale = document.getElementById('map-scale').value;
+            const rate = document.getElementById('update-rate').value;
+            const traj = document.getElementById('trajectory-length').value;
+            localStorage.setItem('mapScale', scale);
+            localStorage.setItem('updateRate', rate);
+            localStorage.setItem('trajectoryLength', traj);
+            alert('Settings saved.');
+        }
+
+        // Load saved settings
+        const mapScale = localStorage.getItem('mapScale');
+        const updateRate = localStorage.getItem('updateRate');
+        const trajectoryLength = localStorage.getItem('trajectoryLength');
+        if (mapScale) document.getElementById('map-scale').value = mapScale;
+        if (updateRate) document.getElementById('update-rate').value = updateRate;
+        if (trajectoryLength) document.getElementById('trajectory-length').value = trajectoryLength;
+    </script>
+</body>
+</html>
